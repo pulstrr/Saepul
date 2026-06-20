@@ -1,0 +1,1219 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Penalty Shootout ⚽</title>
+  <style>
+    /* ============================
+       RESET & BASE
+    ============================ */
+    *, *::before, *::after {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #0a2e0a;
+      user-select: none;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    /* ============================
+       CANVAS WRAPPER
+    ============================ */
+    #canvas-wrapper {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    canvas {
+      display: block;
+      cursor: crosshair;
+      touch-action: none;
+    }
+
+    /* ============================
+       HUD OVERLAY
+    ============================ */
+    #hud {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      pointer-events: none;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      padding: 12px 16px;
+      gap: 8px;
+    }
+
+    .hud-card {
+      background: rgba(0,0,0,0.55);
+      backdrop-filter: blur(6px);
+      border: 1px solid rgba(255,255,255,0.15);
+      border-radius: 12px;
+      padding: 8px 16px;
+      color: #fff;
+      min-width: 80px;
+      text-align: center;
+    }
+
+    .hud-label {
+      font-size: 10px;
+      letter-spacing: 1.5px;
+      text-transform: uppercase;
+      color: rgba(255,255,255,0.55);
+      margin-bottom: 2px;
+    }
+
+    .hud-value {
+      font-size: 22px;
+      font-weight: 800;
+      color: #6aff6a;
+      line-height: 1;
+    }
+
+    #hud-kicks .hud-value {
+      color: #ffda6a;
+    }
+
+    /* ============================
+       KICK DOTS
+    ============================ */
+    #kick-dots {
+      position: absolute;
+      bottom: 12px;
+      left: 50%;
+      transform: translateX(-50%);
+      display: flex;
+      gap: 6px;
+      pointer-events: none;
+    }
+
+    .dot {
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      border: 2px solid rgba(255,255,255,0.5);
+      background: transparent;
+      transition: background 0.25s, border-color 0.25s;
+    }
+
+    .dot.used-goal { background: #6aff6a; border-color: #6aff6a; }
+    .dot.used-miss { background: #ff5555; border-color: #ff5555; }
+
+    /* ============================
+       OVERLAY SCREENS
+    ============================ */
+    .screen {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0,0,0,0.72);
+      backdrop-filter: blur(8px);
+      color: #fff;
+      z-index: 10;
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity 0.35s;
+    }
+
+    .screen.visible {
+      opacity: 1;
+      pointer-events: all;
+    }
+
+    .screen h1 {
+      font-size: clamp(2rem, 6vw, 3.5rem);
+      font-weight: 900;
+      letter-spacing: -1px;
+      text-shadow: 0 4px 24px rgba(0,0,0,0.6);
+      margin-bottom: 8px;
+    }
+
+    .screen p.sub {
+      font-size: clamp(0.9rem, 2.5vw, 1.1rem);
+      color: rgba(255,255,255,0.65);
+      margin-bottom: 32px;
+      text-align: center;
+      max-width: 380px;
+      padding: 0 24px;
+      line-height: 1.5;
+    }
+
+    .btn {
+      background: #6aff6a;
+      color: #0a2e0a;
+      font-size: clamp(0.95rem, 2.5vw, 1.1rem);
+      font-weight: 800;
+      letter-spacing: 0.5px;
+      padding: 14px 40px;
+      border: none;
+      border-radius: 50px;
+      cursor: pointer;
+      outline: none;
+      box-shadow: 0 4px 24px rgba(106,255,106,0.4);
+      transition: transform 0.12s, box-shadow 0.12s;
+    }
+
+    .btn:hover  { transform: scale(1.04); box-shadow: 0 6px 32px rgba(106,255,106,0.55); }
+    .btn:active { transform: scale(0.97); }
+
+    /* ============================
+       RESULT SCREEN SPECIFICS
+    ============================ */
+    #screen-result .score-big {
+      font-size: clamp(3rem, 12vw, 6rem);
+      font-weight: 900;
+      color: #6aff6a;
+      line-height: 1;
+      margin-bottom: 4px;
+      text-shadow: 0 0 40px rgba(106,255,106,0.5);
+    }
+
+    #screen-result .score-label {
+      font-size: clamp(0.85rem, 2vw, 1rem);
+      color: rgba(255,255,255,0.5);
+      letter-spacing: 2px;
+      text-transform: uppercase;
+      margin-bottom: 28px;
+    }
+
+    /* ============================
+       FEEDBACK TOAST
+    ============================ */
+    #toast {
+      position: absolute;
+      top: 46%;
+      left: 50%;
+      transform: translate(-50%, -50%);
+      font-size: clamp(1.8rem, 6vw, 3rem);
+      font-weight: 900;
+      color: #fff;
+      text-shadow: 0 0 32px currentColor;
+      pointer-events: none;
+      opacity: 0;
+      transition: opacity 0.2s;
+      z-index: 9;
+      white-space: nowrap;
+    }
+
+    #toast.goal  { color: #6aff6a; }
+    #toast.miss  { color: #ff5555; }
+    #toast.saved { color: #ffda6a; }
+
+    /* ============================
+       INSTRUCTION HINT
+    ============================ */
+    #hint {
+      position: absolute;
+      bottom: 38px;
+      left: 50%;
+      transform: translateX(-50%);
+      color: rgba(255,255,255,0.4);
+      font-size: 12px;
+      letter-spacing: 0.5px;
+      pointer-events: none;
+      white-space: nowrap;
+    }
+  </style>
+</head>
+<body>
+
+<div id="canvas-wrapper">
+  <!-- Lapangan utama canvas -->
+  <canvas id="gameCanvas"></canvas>
+
+  <!-- HUD skor & tendangan -->
+  <div id="hud">
+    <div class="hud-card" id="hud-score">
+      <div class="hud-label">Gol</div>
+      <div class="hud-value" id="score-display">0</div>
+    </div>
+    <div class="hud-card" id="hud-kicks">
+      <div class="hud-label">Sisa</div>
+      <div class="hud-value" id="kicks-display">10</div>
+    </div>
+  </div>
+
+  <!-- Indikator tendangan (dot) -->
+  <div id="kick-dots"></div>
+
+  <!-- Hint instruksi -->
+  <div id="hint">Arahkan ke gawang, klik/tap untuk menendang</div>
+
+  <!-- Toast feedback -->
+  <div id="toast"></div>
+
+  <!-- Screen: Start -->
+  <div class="screen visible" id="screen-start">
+    <h1>⚽ Penalty Shootout</h1>
+    <p class="sub">Arahkan kursor ke gawang dan klik atau tap untuk menendang bola. 10 tendangan — cetak gol sebanyak mungkin!</p>
+    <button class="btn" id="btn-start">Mulai Main</button>
+  </div>
+
+  <!-- Screen: Result -->
+  <div class="screen" id="screen-result">
+    <h1 id="result-title">Hasil Akhir</h1>
+    <div class="score-big" id="result-score">0/10</div>
+    <div class="score-label">TOTAL GOL</div>
+    <p class="sub" id="result-msg"></p>
+    <button class="btn" id="btn-restart">Main Lagi</button>
+  </div>
+</div>
+
+<script>
+/* =========================================================
+   GAME: Penalty Shootout
+   Semua kode dalam satu file — HTML, CSS, JavaScript vanilla
+   Tidak menggunakan library/framework eksternal
+   ========================================================= */
+
+// ─── Audio Context (Web Audio API) ───────────────────────
+// Browser mengharuskan AudioContext dibuat setelah interaksi pengguna
+const AudioCtxClass = window.AudioContext || window.webkitAudioContext;
+let audioCtx = null;
+
+/** Inisialisasi audio saat pertama kali ada klik/tap */
+function initAudio() {
+  if (!audioCtx && AudioCtxClass) {
+    audioCtx = new AudioCtxClass();
+  }
+}
+
+/** Suara tendangan (noise pendek) */
+function playKickSound() {
+  if (!audioCtx) return;
+  const rate   = audioCtx.sampleRate;
+  const dur    = 0.12;
+  const buf    = audioCtx.createBuffer(1, Math.floor(rate * dur), rate);
+  const data   = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) {
+    data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (rate * 0.03));
+  }
+  const src  = audioCtx.createBufferSource();
+  const gain = audioCtx.createGain();
+  gain.gain.setValueAtTime(0.4, audioCtx.currentTime);
+  src.buffer = buf;
+  src.connect(gain);
+  gain.connect(audioCtx.destination);
+  src.start();
+}
+
+/** Suara gol (chord gembira tiga nada naik) */
+function playGoalSound() {
+  if (!audioCtx) return;
+  const t = audioCtx.currentTime;
+  [523.25, 659.25, 783.99].forEach((freq, i) => {
+    const osc  = audioCtx.createOscillator();
+    const gain = audioCtx.createGain();
+    osc.type = 'sine';
+    osc.frequency.setValueAtTime(freq, t + i * 0.09);
+    osc.frequency.exponentialRampToValueAtTime(freq * 1.4, t + i * 0.09 + 0.28);
+    gain.gain.setValueAtTime(0, t + i * 0.09);
+    gain.gain.linearRampToValueAtTime(0.3, t + i * 0.09 + 0.01);
+    gain.gain.exponentialRampToValueAtTime(0.001, t + i * 0.09 + 0.65);
+    osc.connect(gain);
+    gain.connect(audioCtx.destination);
+    osc.start(t + i * 0.09);
+    osc.stop(t + i * 0.09 + 0.7);
+  });
+}
+
+/** Suara tepisan kiper (nada turun) */
+function playSaveSound() {
+  if (!audioCtx) return;
+  const osc  = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'sawtooth';
+  osc.frequency.setValueAtTime(260, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(100, audioCtx.currentTime + 0.35);
+  gain.gain.setValueAtTime(0.22, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.38);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.42);
+}
+
+/** Suara meleset (nada rendah singkat) */
+function playMissSound() {
+  if (!audioCtx) return;
+  const osc  = audioCtx.createOscillator();
+  const gain = audioCtx.createGain();
+  osc.type = 'triangle';
+  osc.frequency.setValueAtTime(320, audioCtx.currentTime);
+  osc.frequency.exponentialRampToValueAtTime(80, audioCtx.currentTime + 0.42);
+  gain.gain.setValueAtTime(0.18, audioCtx.currentTime);
+  gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.46);
+  osc.connect(gain);
+  gain.connect(audioCtx.destination);
+  osc.start();
+  osc.stop(audioCtx.currentTime + 0.5);
+}
+
+// ─── Canvas ───────────────────────────────────────────────
+const canvas = document.getElementById('gameCanvas');
+const ctx    = canvas.getContext('2d');
+
+// ─── Konstanta Game ───────────────────────────────────────
+const MAX_KICKS = 10;
+
+// ─── State Permainan ──────────────────────────────────────
+const state = {
+  phase:       'idle',  // 'idle' | 'aiming' | 'flying' | 'done'
+  score:       0,
+  kicksLeft:   MAX_KICKS,
+  kickResults: [],      // array: 'goal' | 'saved' | 'miss'
+
+  // Bola
+  ball:       { x: 0, y: 0, r: 0 },
+  ballOrigin: { x: 0, y: 0 },
+  ballTarget: { x: 0, y: 0 },
+  ballAnim:   0,        // 0..1 progres animasi terbang
+  ballScale:  1,        // mengecil mendekati gawang (efek perspektif)
+  ballSpin:   0,        // rotasi saat terbang
+
+  // Arah bidikan
+  aimX: 0,
+  aimY: 0,
+
+  // Kiper
+  keeper: { x: 0, y: 0, w: 0, h: 0, dir: 1, speed: 0 },
+  keeperDiveAnim: 0,    // 0..1 progres diving kiper
+
+  // Partikel efek gol
+  particles: [],
+
+  // Dimensi area permainan
+  field: {},
+
+  flyingDone: false,
+};
+
+// ─── Helper: Resize & Dimensi ─────────────────────────────
+/**
+ * Hitung ulang ukuran canvas dan posisi semua elemen.
+ * Dipanggil saat load dan resize.
+ */
+function resize() {
+  canvas.width  = window.innerWidth;
+  canvas.height = window.innerHeight;
+
+  const W = canvas.width;
+  const H = canvas.height;
+
+  // Gawang: lebar 42% lebar layar, tinggi 20% tinggi layar
+  const goalW = Math.min(W * 0.44, 480);
+  const goalH = H * 0.20;
+  const goalX = (W - goalW) / 2;
+  const goalY = H * 0.10;
+
+  state.field = { W, H, goalW, goalH, goalX, goalY, postW: 6 };
+
+  // Posisi titik penalti: 76% tinggi layar
+  const penaltyY = H * 0.76;
+
+  // Bola
+  state.ball.r   = Math.max(11, Math.min(W * 0.022, 24));
+  state.ball.x   = W / 2;
+  state.ball.y   = penaltyY;
+  state.ballOrigin = { x: W / 2, y: penaltyY };
+  state.ballScale  = 1;
+
+  // Aim default: tengah gawang
+  state.aimX = W / 2;
+  state.aimY = goalY + goalH * 0.5;
+
+  // Kiper
+  const kW = Math.max(40, Math.min(W * 0.09, 80));
+  const kH = kW * 1.6;
+  state.keeper.w     = kW;
+  state.keeper.h     = kH;
+  state.keeper.x     = W / 2 - kW / 2;
+  state.keeper.y     = goalY + goalH - kH;
+  state.keeper.speed = W * 0.003;
+}
+
+// ─── UI Dots ──────────────────────────────────────────────
+function buildDots() {
+  const container = document.getElementById('kick-dots');
+  container.innerHTML = '';
+  for (let i = 0; i < MAX_KICKS; i++) {
+    const d = document.createElement('div');
+    d.className = 'dot';
+    d.id = `dot-${i}`;
+    container.appendChild(d);
+  }
+}
+
+function updateDots() {
+  for (let i = 0; i < MAX_KICKS; i++) {
+    const el  = document.getElementById(`dot-${i}`);
+    if (!el) continue;
+    const res = state.kickResults[i];
+    el.className = 'dot' + (res === 'goal' ? ' used-goal' : res ? ' used-miss' : '');
+  }
+}
+
+function updateHUD() {
+  document.getElementById('score-display').textContent = state.score;
+  document.getElementById('kicks-display').textContent = state.kicksLeft;
+}
+
+// ─── Toast Feedback ───────────────────────────────────────
+let toastTimer = null;
+function showToast(msg, type) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.className   = type;
+  el.style.opacity = '1';
+  if (toastTimer) clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { el.style.opacity = '0'; }, 1300);
+}
+
+// ─── Partikel Efek Gol ────────────────────────────────────
+function spawnParticles(x, y) {
+  const colors = ['#6aff6a','#ffda6a','#ffffff','#ff9f43','#54a0ff','#ff6b81'];
+  for (let i = 0; i < 50; i++) {
+    const angle = Math.random() * Math.PI * 2;
+    const spd   = 2.5 + Math.random() * 7;
+    state.particles.push({
+      x, y,
+      vx:    Math.cos(angle) * spd,
+      vy:    Math.sin(angle) * spd - 4,
+      r:     3 + Math.random() * 5,
+      color: colors[Math.floor(Math.random() * colors.length)],
+      life:  1,
+      decay: 0.016 + Math.random() * 0.022,
+    });
+  }
+}
+
+function updateParticles() {
+  state.particles = state.particles.filter(p => p.life > 0.02);
+  state.particles.forEach(p => {
+    p.x   += p.vx;
+    p.y   += p.vy;
+    p.vy  += 0.22;  // gravitasi
+    p.life -= p.decay;
+  });
+}
+
+function drawParticles() {
+  state.particles.forEach(p => {
+    ctx.save();
+    ctx.globalAlpha = p.life;
+    ctx.fillStyle   = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.restore();
+  });
+}
+
+// ─── Menggambar Lapangan ──────────────────────────────────
+function drawField() {
+  const { W, H } = state.field;
+
+  // Rumput gradien
+  const grad = ctx.createLinearGradient(0, 0, 0, H);
+  grad.addColorStop(0,   '#164a16');
+  grad.addColorStop(0.4, '#1c5e1c');
+  grad.addColorStop(1,   '#0e380e');
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, W, H);
+
+  // Stripe lapangan bergantian
+  const stripes = 8;
+  for (let s = 0; s < stripes; s++) {
+    if (s % 2 === 0) {
+      ctx.fillStyle = 'rgba(0,0,0,0.06)';
+      ctx.fillRect(0, (H / stripes) * s, W, H / stripes);
+    }
+  }
+
+  const f = state.field;
+
+  // Lingkaran area tendangan penalti
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.22)';
+  ctx.lineWidth   = 2;
+  ctx.setLineDash([7, 5]);
+  ctx.beginPath();
+  ctx.arc(W / 2, state.ballOrigin.y, H * 0.13, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Titik penalti (spot)
+  ctx.fillStyle = 'rgba(255,255,255,0.6)';
+  ctx.beginPath();
+  ctx.arc(W / 2, state.ballOrigin.y, 4.5, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Garis area penalti (kotak di depan gawang)
+  const boxW = f.goalW * 1.55;
+  const boxH = H * 0.28;
+  const boxX = (W - boxW) / 2;
+  const boxY = f.goalY;
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.2)';
+  ctx.lineWidth   = 1.5;
+  ctx.setLineDash([6, 5]);
+  ctx.strokeRect(boxX, boxY, boxW, boxH);
+  ctx.setLineDash([]);
+  ctx.restore();
+}
+
+// ─── Menggambar Gawang ────────────────────────────────────
+function drawGoal() {
+  const f   = state.field;
+  const gX  = f.goalX;
+  const gY  = f.goalY;
+  const gW  = f.goalW;
+  const gH  = f.goalH;
+  const pW  = f.postW;
+
+  // Area jaring (latar)
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.fillRect(gX, gY, gW, gH);
+
+  // Jaring: garis vertikal
+  ctx.save();
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth   = 0.8;
+  const cols = 12;
+  const rows = 7;
+  for (let c = 0; c <= cols; c++) {
+    const nx = gX + (gW / cols) * c;
+    ctx.beginPath();
+    ctx.moveTo(nx, gY);
+    ctx.lineTo(nx, gY + gH);
+    ctx.stroke();
+  }
+  // Jaring: garis horizontal
+  for (let r = 0; r <= rows; r++) {
+    const ny = gY + (gH / rows) * r;
+    ctx.beginPath();
+    ctx.moveTo(gX, ny);
+    ctx.lineTo(gX + gW, ny);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // Tiang & mistar gawang
+  ctx.save();
+  ctx.strokeStyle = '#d8d8d8';
+  ctx.lineWidth   = pW;
+  ctx.lineCap     = 'round';
+  ctx.lineJoin    = 'round';
+  ctx.shadowColor = 'rgba(255,255,255,0.35)';
+  ctx.shadowBlur  = 10;
+
+  // Mistar atas
+  ctx.beginPath();
+  ctx.moveTo(gX, gY);
+  ctx.lineTo(gX + gW, gY);
+  ctx.stroke();
+
+  // Tiang kiri
+  ctx.beginPath();
+  ctx.moveTo(gX, gY);
+  ctx.lineTo(gX, gY + gH);
+  ctx.stroke();
+
+  // Tiang kanan
+  ctx.beginPath();
+  ctx.moveTo(gX + gW, gY);
+  ctx.lineTo(gX + gW, gY + gH);
+  ctx.stroke();
+
+  // Garis bawah (tanah gawang)
+  ctx.shadowBlur  = 0;
+  ctx.strokeStyle = 'rgba(255,255,255,0.35)';
+  ctx.lineWidth   = 2;
+  ctx.beginPath();
+  ctx.moveTo(gX, gY + gH);
+  ctx.lineTo(gX + gW, gY + gH);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// ─── Menggambar Kiper ─────────────────────────────────────
+function drawKeeper() {
+  const k   = state.keeper;
+  const cx  = k.x + k.w / 2;
+  const cy  = k.y + k.h / 2;
+
+  ctx.save();
+  ctx.translate(cx, cy);
+
+  // Animasi diving saat bola terbang
+  if (state.phase === 'flying' || (state.flyingDone)) {
+    const t    = state.keeperDiveAnim;
+    const diveX = k.dir * k.w * 2.2 * t;
+    const diveY = -k.h * 0.45 * Math.sin(t * Math.PI);
+    const rot   = k.dir * (Math.PI / 3.5) * t;
+    ctx.translate(diveX, diveY);
+    ctx.rotate(rot);
+  } else {
+    // Idle bergoyang perlahan
+    const sway = Math.sin(Date.now() / 550) * 3.5;
+    ctx.translate(sway, 0);
+  }
+
+  const bW = k.w;
+  const bH = k.h;
+
+  // Bayangan kiper
+  ctx.save();
+  ctx.globalAlpha = 0.22;
+  ctx.fillStyle   = '#000';
+  ctx.beginPath();
+  ctx.ellipse(0, bH * 0.5 + 4, bW * 0.55, bH * 0.1, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Celana pendek
+  ctx.fillStyle = '#1a1a2e';
+  ctx.beginPath();
+  roundRect(ctx, -bW * 0.5, bH * 0.28, bW, bH * 0.28, 3);
+  ctx.fill();
+
+  // Jersey kiper (kuning/lime)
+  const jGrad = ctx.createLinearGradient(-bW * 0.5, -bH * 0.5, bW * 0.5, bH * 0.28);
+  jGrad.addColorStop(0,   '#d4ff00');
+  jGrad.addColorStop(0.5, '#aadb00');
+  jGrad.addColorStop(1,   '#88b800');
+  ctx.fillStyle = jGrad;
+  ctx.beginPath();
+  roundRect(ctx, -bW * 0.5, -bH * 0.5, bW, bH * 0.75, 7);
+  ctx.fill();
+
+  // Nomor punggung kiper
+  ctx.fillStyle = 'rgba(0,0,0,0.3)';
+  ctx.font      = `bold ${bW * 0.38}px sans-serif`;
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.fillText('1', 0, -bH * 0.12);
+
+  // Kepala
+  ctx.fillStyle = '#f5c48a';
+  ctx.beginPath();
+  ctx.arc(0, -bH * 0.5 - bW * 0.34, bW * 0.34, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Rambut
+  ctx.fillStyle = '#3d2408';
+  ctx.beginPath();
+  ctx.arc(0, -bH * 0.5 - bW * 0.34, bW * 0.34, Math.PI * 1.15, Math.PI * 1.85);
+  ctx.fill();
+
+  // Tangan kiri (jersey)
+  ctx.fillStyle = '#aadb00';
+  ctx.beginPath();
+  roundRect(ctx, -bW * 0.5 - bW * 0.32, -bH * 0.5 + bH * 0.04, bW * 0.3, bH * 0.42, 4);
+  ctx.fill();
+
+  // Sarung tangan kiri (oranye)
+  ctx.fillStyle = '#e05000';
+  ctx.beginPath();
+  ctx.arc(-bW * 0.5 - bW * 0.17, -bH * 0.5 + bH * 0.44, bW * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Tangan kanan (jersey)
+  ctx.fillStyle = '#aadb00';
+  ctx.beginPath();
+  roundRect(ctx, bW * 0.5 + bW * 0.02, -bH * 0.5 + bH * 0.04, bW * 0.3, bH * 0.42, 4);
+  ctx.fill();
+
+  // Sarung tangan kanan
+  ctx.fillStyle = '#e05000';
+  ctx.beginPath();
+  ctx.arc(bW * 0.5 + bW * 0.17, -bH * 0.5 + bH * 0.44, bW * 0.22, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Kaki kiri
+  ctx.fillStyle = '#333';
+  ctx.beginPath();
+  roundRect(ctx, -bW * 0.5, bH * 0.54, bW * 0.42, bH * 0.42, 5);
+  ctx.fill();
+
+  // Sepatu kiri
+  ctx.fillStyle = '#222';
+  ctx.beginPath();
+  roundRect(ctx, -bW * 0.5 - 2, bH * 0.88, bW * 0.46, bH * 0.12, 3);
+  ctx.fill();
+
+  // Kaki kanan
+  ctx.fillStyle = '#333';
+  ctx.beginPath();
+  roundRect(ctx, bW * 0.08, bH * 0.54, bW * 0.42, bH * 0.42, 5);
+  ctx.fill();
+
+  // Sepatu kanan
+  ctx.fillStyle = '#222';
+  ctx.beginPath();
+  roundRect(ctx, bW * 0.06, bH * 0.88, bW * 0.46, bH * 0.12, 3);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+/** Helper roundRect untuk browser yang belum punya ctx.roundRect */
+function roundRect(ctx, x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.arcTo(x + w, y, x + w, y + r, r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.arcTo(x + w, y + h, x + w - r, y + h, r);
+  ctx.lineTo(x + r, y + h);
+  ctx.arcTo(x, y + h, x, y + h - r, r);
+  ctx.lineTo(x, y + r);
+  ctx.arcTo(x, y, x + r, y, r);
+  ctx.closePath();
+}
+
+// ─── Menggambar Bola ──────────────────────────────────────
+function drawBall() {
+  const b = state.ball;
+  const r = b.r * state.ballScale;
+
+  ctx.save();
+  ctx.translate(b.x, b.y);
+  ctx.rotate(state.ballSpin);
+
+  // Bayangan bola di tanah
+  ctx.save();
+  ctx.globalAlpha = 0.22 * state.ballScale;
+  ctx.fillStyle   = '#000';
+  ctx.beginPath();
+  ctx.ellipse(2, r + 3, r * 0.7, r * 0.18, 0, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+
+  // Bola putih (gradien radial)
+  const ballGrad = ctx.createRadialGradient(-r * 0.3, -r * 0.32, r * 0.04, 0, 0, r);
+  ballGrad.addColorStop(0,    '#ffffff');
+  ballGrad.addColorStop(0.55, '#e4e4e4');
+  ballGrad.addColorStop(1,    '#b0b0b0');
+  ctx.fillStyle = ballGrad;
+  ctx.beginPath();
+  ctx.arc(0, 0, r, 0, Math.PI * 2);
+  ctx.fill();
+
+  // Pola pentagon hitam (disederhanakan)
+  ctx.fillStyle = '#1e1e1e';
+  const spots = [
+    [0, 0, r * 0.24],
+    [r * 0.5,  r * 0.1,  r * 0.2],
+    [-r * 0.5, r * 0.1,  r * 0.2],
+    [r * 0.2,  r * 0.52, r * 0.2],
+    [-r * 0.2, r * 0.52, r * 0.2],
+    [r * 0.2,  -r * 0.52, r * 0.18],
+    [-r * 0.2, -r * 0.52, r * 0.18],
+  ];
+  spots.forEach(([px, py, pr]) => {
+    ctx.beginPath();
+    // Hexagon sederhana untuk pola bola
+    for (let i = 0; i < 6; i++) {
+      const a  = (i / 6) * Math.PI * 2;
+      const xp = px + Math.cos(a) * pr;
+      const yp = py + Math.sin(a) * pr;
+      i === 0 ? ctx.moveTo(xp, yp) : ctx.lineTo(xp, yp);
+    }
+    ctx.closePath();
+    ctx.fill();
+  });
+
+  // Kilap bola (specular highlight)
+  ctx.fillStyle = 'rgba(255,255,255,0.52)';
+  ctx.beginPath();
+  ctx.ellipse(-r * 0.3, -r * 0.33, r * 0.22, r * 0.14, -Math.PI / 6, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.restore();
+}
+
+// ─── Indikator Arah Bidikan ───────────────────────────────
+function drawAimIndicator() {
+  if (state.phase !== 'aiming') return;
+
+  const b   = state.ball;
+  const f   = state.field;
+  const tx  = state.aimX;
+  const ty  = state.aimY;
+
+  // Cek apakah bidikan mengarah ke area gawang
+  const inGoal = (
+    tx > f.goalX + 4 &&
+    tx < f.goalX + f.goalW - 4 &&
+    ty > f.goalY + 4 &&
+    ty < f.goalY + f.goalH - 4
+  );
+
+  // Garis putus-putus dari bola ke target
+  ctx.save();
+  ctx.strokeStyle = inGoal ? 'rgba(106,255,106,0.35)' : 'rgba(255,85,85,0.3)';
+  ctx.lineWidth   = 1.5;
+  ctx.setLineDash([9, 7]);
+  ctx.beginPath();
+  ctx.moveTo(b.x, b.y - b.r);
+  ctx.lineTo(tx, ty);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  // Crosshair target
+  const clr = inGoal ? 'rgba(106,255,106,0.8)' : 'rgba(255,85,85,0.7)';
+  ctx.strokeStyle = clr;
+  ctx.fillStyle   = clr;
+  ctx.lineWidth   = 2.2;
+  ctx.beginPath();
+  ctx.arc(tx, ty, 14, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.lineWidth = 1.5;
+  ctx.beginPath();
+  ctx.moveTo(tx - 9, ty); ctx.lineTo(tx + 9, ty);
+  ctx.moveTo(tx, ty - 9); ctx.lineTo(tx, ty + 9);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+// ─── Render Frame ─────────────────────────────────────────
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  drawField();
+  drawGoal();
+  drawParticles();
+  drawAimIndicator();
+  drawKeeper();
+  drawBall();
+}
+
+// ─── Kiper: Gerakan Idle ──────────────────────────────────
+let keeperMoveTimer   = 0;
+let keeperTargetX     = 0;
+
+function resetKeeperIdle() {
+  const f  = state.field;
+  const k  = state.keeper;
+  const W  = f.W;
+  k.x      = W / 2 - k.w / 2;
+  keeperTargetX      = k.x;
+  keeperMoveTimer    = 0;
+  state.keeperDiveAnim = 0;
+  k.speed  = W * (0.0025 + Math.random() * 0.003);
+  k.dir    = 1;
+}
+
+function updateKeeperIdle() {
+  const f    = state.field;
+  const k    = state.keeper;
+  const minX = f.goalX + 2;
+  const maxX = f.goalX + f.goalW - k.w - 2;
+
+  keeperMoveTimer--;
+  if (keeperMoveTimer <= 0) {
+    keeperTargetX   = minX + Math.random() * (maxX - minX);
+    keeperMoveTimer = 45 + Math.floor(Math.random() * 55);
+  }
+  const dx = keeperTargetX - k.x;
+  if (Math.abs(dx) > 1) {
+    k.x += Math.sign(dx) * k.speed;
+  }
+  k.x = Math.max(minX, Math.min(maxX, k.x));
+}
+
+function updateKeeperDiving(dt) {
+  if (state.keeperDiveAnim < 1) {
+    state.keeperDiveAnim = Math.min(1, state.keeperDiveAnim + dt * 2.2);
+  }
+}
+
+// ─── Game Loop ────────────────────────────────────────────
+let lastTimestamp = 0;
+
+function gameLoop(ts) {
+  const dt = Math.min((ts - lastTimestamp) / 1000, 0.05);
+  lastTimestamp = ts;
+
+  updateParticles();
+
+  if (state.phase === 'aiming') {
+    updateKeeperIdle();
+  }
+
+  if (state.phase === 'flying') {
+    // Progres animasi bola
+    state.ballAnim = Math.min(1, state.ballAnim + dt * 1.65);
+
+    // Lerp posisi bola (ease-in-out)
+    const t     = easeInOut(state.ballAnim);
+    state.ball.x = lerp(state.ballOrigin.x, state.ballTarget.x, t);
+    state.ball.y = lerp(state.ballOrigin.y, state.ballTarget.y, t);
+
+    // Efek perspektif: bola mengecil saat mendekat gawang
+    state.ballScale = lerp(1, 0.32, t);
+
+    // Rotasi bola
+    const spinDir = state.ballTarget.x > state.ballOrigin.x ? 1 : -1;
+    state.ballSpin += dt * 7 * spinDir * (1 - t * 0.5);
+
+    // Animasi kiper diving
+    updateKeeperDiving(dt);
+
+    // Selesai terbang
+    if (state.ballAnim >= 1 && !state.flyingDone) {
+      state.flyingDone = true;
+      finishKick();
+    }
+  }
+
+  draw();
+  requestAnimationFrame(gameLoop);
+}
+
+function lerp(a, b, t)  { return a + (b - a) * t; }
+function easeInOut(t)   { return t < 0.5 ? 2 * t * t : -1 + (4 - 2 * t) * t; }
+
+// ─── Cek Gol ──────────────────────────────────────────────
+/**
+ * Menentukan hasil tendangan: 'goal', 'saved', atau 'miss'.
+ * Dilakukan setelah animasi bola selesai.
+ */
+function checkResult() {
+  const f  = state.field;
+  const tx = state.ballTarget.x;
+  const ty = state.ballTarget.y;
+  const k  = state.keeper;
+
+  // Apakah target ada di dalam gawang?
+  const inGoal = (
+    tx > f.goalX + 4 &&
+    tx < f.goalX + f.goalW - 4 &&
+    ty > f.goalY + 4 &&
+    ty < f.goalY + f.goalH - 4
+  );
+  if (!inGoal) return 'miss';
+
+  // Posisi kiper setelah diving
+  const dive    = state.keeperDiveAnim;
+  const keepCX  = k.x + k.w / 2 + k.dir * k.w * 2.2 * dive;
+  const keepCY  = (k.y + k.h / 2) - k.h * 0.45 * Math.sin(dive * Math.PI);
+  const reachX  = k.w * 1.0;
+  const reachY  = k.h * 0.75;
+
+  const nx = (tx - keepCX) / reachX;
+  const ny = (ty - keepCY) / reachY;
+  if (nx * nx + ny * ny < 1) return 'saved';
+
+  return 'goal';
+}
+
+// ─── Selesai Satu Tendangan ───────────────────────────────
+function finishKick() {
+  const result  = checkResult();
+  const kickIdx = MAX_KICKS - state.kicksLeft;
+  state.kickResults[kickIdx] = result;
+
+  if (result === 'goal') {
+    state.score++;
+    showToast('⚽ GOL!', 'goal');
+    playGoalSound();
+    spawnParticles(state.ballTarget.x, state.ballTarget.y);
+  } else if (result === 'saved') {
+    showToast('✋ Ditepis!', 'saved');
+    playSaveSound();
+  } else {
+    showToast('💨 Meleset!', 'miss');
+    playMissSound();
+  }
+
+  state.kicksLeft--;
+  updateHUD();
+  updateDots();
+
+  // Jeda sebentar sebelum tendangan berikutnya
+  setTimeout(() => {
+    if (state.kicksLeft <= 0) {
+      showEndScreen();
+    } else {
+      prepareNextKick();
+    }
+  }, 1500);
+}
+
+// ─── Persiapan Tendangan Berikutnya ──────────────────────
+function prepareNextKick() {
+  const f = state.field;
+  const W = f.W;
+
+  state.ball.x   = W / 2;
+  state.ball.y   = state.ballOrigin.y;
+  state.ballOrigin = { x: W / 2, y: state.ball.y };
+  state.ballScale  = 1;
+  state.ballSpin   = 0;
+  state.ballAnim   = 0;
+  state.flyingDone = false;
+
+  state.aimX = W / 2;
+  state.aimY = f.goalY + f.goalH * 0.5;
+
+  resetKeeperIdle();
+  state.phase = 'aiming';
+
+  document.getElementById('hint').style.opacity = '1';
+}
+
+// ─── Menembak Bola ────────────────────────────────────────
+function shoot(targetX, targetY) {
+  if (state.phase !== 'aiming') return;
+
+  state.ballTarget  = { x: targetX, y: targetY };
+  state.phase       = 'flying';
+  state.ballAnim    = 0;
+  state.flyingDone  = false;
+
+  // Kiper memilih arah diving: bias 65% menebak benar
+  const f         = state.field;
+  const normTgt   = ((targetX - f.goalX) / f.goalW) * 2 - 1;
+  const guessRight = Math.random() < 0.65;
+  state.keeper.dir = guessRight
+    ? (normTgt > 0 ? 1 : -1)
+    : (normTgt > 0 ? -1 : 1);
+
+  document.getElementById('hint').style.opacity = '0';
+  playKickSound();
+}
+
+// ─── Layar Akhir ──────────────────────────────────────────
+function showEndScreen() {
+  state.phase = 'done';
+
+  const s   = state.score;
+  const pct = s / MAX_KICKS;
+
+  let title, msg;
+  if (s === 10)        { title = '🏆 Sempurna!';   msg = 'Semua 10 tendangan masuk. Kamu benar-benar legenda!'; }
+  else if (pct >= 0.8) { title = '🌟 Luar Biasa!'; msg = `${s} dari 10 gol — performa mengesankan!`; }
+  else if (pct >= 0.6) { title = '👏 Bagus!';      msg = `${s} dari 10 gol — cukup bagus, terus latihan!`; }
+  else if (pct >= 0.4) { title = '😊 Lumayan';     msg = `${s} dari 10 gol — masih banyak ruang untuk berkembang.`; }
+  else                  { title = '😅 Coba Lagi!'; msg = `Hanya ${s} gol. Jangan menyerah, kiper bisa dikalahkan!`; }
+
+  document.getElementById('result-title').textContent = title;
+  document.getElementById('result-score').textContent  = `${s}/10`;
+  document.getElementById('result-msg').textContent    = msg;
+  document.getElementById('screen-result').classList.add('visible');
+}
+
+// ─── Mulai / Restart ──────────────────────────────────────
+function startGame() {
+  state.score       = 0;
+  state.kicksLeft   = MAX_KICKS;
+  state.kickResults = [];
+  state.particles   = [];
+  state.ballSpin    = 0;
+
+  updateHUD();
+  buildDots();
+  updateDots();
+  resize();
+  prepareNextKick();
+}
+
+// ─── Input Handling ───────────────────────────────────────
+function getPos(e) {
+  const rect = canvas.getBoundingClientRect();
+  const src  = e.touches ? e.touches[0] : e;
+  return { x: src.clientX - rect.left, y: src.clientY - rect.top };
+}
+
+canvas.addEventListener('mousemove', (e) => {
+  if (state.phase !== 'aiming') return;
+  const p    = getPos(e);
+  state.aimX = p.x;
+  state.aimY = p.y;
+});
+
+canvas.addEventListener('touchmove', (e) => {
+  e.preventDefault();
+  if (state.phase !== 'aiming') return;
+  const p    = getPos(e);
+  state.aimX = p.x;
+  state.aimY = p.y;
+}, { passive: false });
+
+canvas.addEventListener('click', (e) => {
+  initAudio();
+  if (state.phase !== 'aiming') return;
+  const p = getPos(e);
+  shoot(p.x, p.y);
+});
+
+canvas.addEventListener('touchend', (e) => {
+  e.preventDefault();
+  initAudio();
+  if (state.phase !== 'aiming') return;
+  // Gunakan posisi touch terakhir
+  const src  = e.changedTouches[0];
+  const rect = canvas.getBoundingClientRect();
+  shoot(src.clientX - rect.left, src.clientY - rect.top);
+}, { passive: false });
+
+// ─── Tombol UI ────────────────────────────────────────────
+document.getElementById('btn-start').addEventListener('click', () => {
+  initAudio();
+  document.getElementById('screen-start').classList.remove('visible');
+  startGame();
+});
+
+document.getElementById('btn-restart').addEventListener('click', () => {
+  initAudio();
+  document.getElementById('screen-result').classList.remove('visible');
+  startGame();
+});
+
+// ─── Resize Handler ───────────────────────────────────────
+window.addEventListener('resize', () => {
+  const prevOriginY = state.ballOrigin.y;
+  resize();
+  // Saat bermain, reset bola ke titik penalti baru
+  if (state.phase === 'aiming') {
+    const f = state.field;
+    state.ball.x     = f.W / 2;
+    state.ball.y     = state.ballOrigin.y;
+    state.ballOrigin = { x: f.W / 2, y: state.ball.y };
+    state.aimX       = f.W / 2;
+    state.aimY       = f.goalY + f.goalH * 0.5;
+  }
+});
+
+// ─── Init ─────────────────────────────────────────────────
+resize();
+buildDots();
+updateHUD();
+state.phase = 'idle';
+
+// Mulai loop render
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
